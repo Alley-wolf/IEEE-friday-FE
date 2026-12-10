@@ -35,8 +35,8 @@ create trigger friday_live_touch
   for each row execute function public.friday_live_touch();
 
 -- Row Level Security: the public website may READ this one table and nothing else,
--- and may never write to it. The laptop writes using the service_role key, which
--- bypasses RLS and never leaves the laptop.
+-- and may never write to it. Writes arrive through the `push` Edge Function, which
+-- holds the service_role key inside Supabase (see the note at the end of this file).
 alter table public.friday_live enable row level security;
 
 drop policy if exists "friday_live is world readable" on public.friday_live;

@@ -5,8 +5,9 @@
  *
  * This file is PUBLIC, and that is fine. The key below is the anon key, which can
  * only READ the friday_live table - INSERT, UPDATE and DELETE are revoked for it at
- * the table level, and row level security has no write policy. The key that writes
- * is the service_role key, which lives only on the laptop in cloud.local.ps1.
+ * the table level, and row level security has no write policy. What writes is a
+ * push token held only on the laptop, in cloud.local.ps1; it is not a Supabase key,
+ * and the service_role key is never copied out of Supabase at all.
  */
 window.FRIDAY_CLOUD = {
   url: "https://fbygthuxiwxpsgzvlsry.supabase.co",
