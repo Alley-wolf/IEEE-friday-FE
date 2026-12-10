@@ -47,3 +47,15 @@ create policy "friday_live is world readable"
   using (true);
 
 grant select on public.friday_live to anon, authenticated;
+
+-- Supabase grants anon ALL privileges on new public tables by default. RLS already
+-- blocks writes (there is no write policy), but the website's key is published in
+-- public source, so take the write privileges away at the table level too. A future
+-- policy mistake, or RLS being switched off, then still cannot open it up.
+revoke insert, update, delete, truncate on public.friday_live from anon;
+revoke insert, update, delete, truncate on public.friday_live from authenticated;
+grant select on public.friday_live to anon, authenticated;
+
+-- The laptop does NOT write here with the service_role key. It posts to the `push`
+-- Edge Function (supabase/functions/push), which holds the service_role key inside
+-- Supabase and accepts only an upsert of row 1 of this table.
