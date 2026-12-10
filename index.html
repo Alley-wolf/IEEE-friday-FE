@@ -823,6 +823,12 @@ const live={sensors:()=>getJSON('/garden/sensors'),now:()=>getJSON('/garden/now'
    the real last values with an honest "offline" banner. No row at all throws,
    which lets the existing demo-feed fallback take over. */
 const CL={at:0,row:null,inflight:null};
+/* Supabase takes two key shapes: the legacy anon JWT and the newer sb_publishable_
+   one. The JWT goes in both apikey and Authorization; the publishable key belongs in
+   apikey only, where a Bearer header is not expected. Send what each one wants. */
+function cloudHeaders(){const k=CLOUD.key,h={apikey:k};
+  if(/^ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\./.test(k))h.Authorization='Bearer '+k;
+  return h}
 async function cloudRow(){
   if(CL.row&&Date.now()-CL.at<1500)return CL.row;
   if(CL.inflight)return CL.inflight;
@@ -831,7 +837,7 @@ async function cloudRow(){
     try{
       const r=await fetch(CLOUD.url+'/rest/v1/friday_live?id=eq.1&select=live,history,updated_at',
         {cache:'no-store',signal:c.signal,
-         headers:{apikey:CLOUD.key,Authorization:'Bearer '+CLOUD.key}});
+         headers:cloudHeaders()});
       if(!r.ok)throw new Error('HTTP '+r.status);
       const rows=await r.json();
       const L=rows&&rows[0]&&rows[0].live;
