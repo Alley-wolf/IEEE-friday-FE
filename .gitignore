@@ -1,0 +1,9 @@
+# never commit the writing key or anything local
+cloud.local.ps1
+*.local.ps1
+.env
+.env.*
+.vercel
+.DS_Store
+Thumbs.db
+*.bak
