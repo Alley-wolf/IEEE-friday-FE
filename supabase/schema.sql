@@ -8,7 +8,9 @@
 -- updated_at is FRIDAY's heartbeat: the website calls the dashboard "live" when it
 -- is fresh and "offline" when it is stale. The trigger moves updated_at only when
 -- `live` actually changes, so the slower history push can never make a dead backend
--- look alive.
+-- look alive. The pusher stamps a timestamp inside `live` on every push, so that
+-- column always differs and the heartbeat cannot stall on two identical sensor
+-- readings in a row.
 
 create table if not exists public.friday_live (
   id         integer primary key,

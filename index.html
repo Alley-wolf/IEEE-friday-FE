@@ -851,14 +851,24 @@ async function cloudRow(){
   })();
   return CL.inflight;
 }
+/* On the public page there is no half-state. Either FRIDAY is connected to the node
+   and reporting, or a visitor sees the demo feed. Stale readings from hours ago are
+   worse than nothing here: a stranger should meet the exhibit, not a fault report.
+   The operator's own view on the exhibition LAN is unaffected and still shows the
+   node dropping, because that is a fault he needs to see. */
+function notLive(why){const e=new Error(why);e.notLive=true;return e}
+async function cloudLiveRow(){
+  const r=await cloudRow();
+  if(!r.pushedAt||Date.now()-r.pushedAt>=CLOUD_STALE_MS)
+    throw notLive('FRIDAY has stopped pushing');
+  if(!r.now||r.now.online!==true)
+    throw notLive('FRIDAY is up but the sensor node is not connected');
+  return r;
+}
 const cloud={
-  sensors:async()=>({sensors:(await cloudRow()).sensors}),
-  now:async()=>{const r=await cloudRow(),n={...r.now};
-    const since=r.pushedAt?(Date.now()-r.pushedAt)/1000:Infinity;
-    if(!(since*1000<CLOUD_STALE_MS)){n.online=false;
-      n.age_s=Math.round((+n.age_s||0)+(isFinite(since)?Math.max(0,since):0))}
-    return n},
-  history:async(id,m)=>{const h=(await cloudRow()).history;
+  sensors:async()=>({sensors:(await cloudLiveRow()).sensors}),
+  now:async()=>({...(await cloudLiveRow()).now}),
+  history:async(id,m)=>{const h=(await cloudLiveRow()).history;
     if(!id)return h;
     const sr=(h.series||{})[id];return{id,unit:null,points:sr?(sr.points||[]):[]}}
 };
@@ -1052,16 +1062,27 @@ async function poll(g){if(g!==gen)return;
   /* On the public page, keep checking while the demo feed stands in: the moment
      FRIDAY is pushing again, drop the demo and show real data. */
   if(S.autoDemo&&CLOUD&&!CFG.override&&Date.now()-(S.probeAt||0)>10000){S.probeAt=Date.now();
-    try{CL.at=0;await cloudRow();if(g!==gen)return;
-      CFG.demo=false;S.autoDemo=false;
+    try{CL.at=0;await cloudLiveRow();if(g!==gen)return;
+      CFG.demo=false;S.autoDemo=false;S.cloudMiss=0;
       log('d','FRIDAY is online - switching to live data');
       /* Full restart, not just a metadata refetch: the demo feed's sensor list
          must go, or its rows sit in the grid beside the real ones. */
       start();return}catch(_){}}
   const A=api();
   if(S.needMeta){try{const s=await A.sensors();if(g!==gen)return;setMeta(s.sensors||[]);S.needMeta=false;seedHistory(g)}catch(e){}}
-  try{const n=await A.now();if(g!==gen)return;ingest(n)}
+  try{const n=await A.now();if(g!==gen)return;S.cloudMiss=0;ingest(n)}
   catch(e){if(g!==gen)return;
+    /* e.notLive means we reached Supabase and FRIDAY is genuinely not reporting, so
+       act at once. A plain fetch failure is more likely a dropped connection, and
+       this runs on a phone hotspot, so tolerate a few before swapping the page out
+       from under a visitor mid-read. */
+    if(!CFG.demo&&CLOUD&&!CFG.override){
+      S.cloudMiss=e.notLive?99:(S.cloudMiss||0)+1;
+      if(e.notLive||S.cloudMiss>=3){
+        CFG.demo=true;S.autoDemo=true;S.probeAt=Date.now();
+        log('s',(e.notLive?e.message:'Lost contact with FRIDAY')+' - showing the demo feed');
+        start();return}
+    }
     if(!CFG.demo&&!S.lastOkAt&&!isLocal&&!S.triedOnce){S.triedOnce=true;CFG.demo=true;S.autoDemo=true;S.needMeta=true;log('s','No backend reachable from this page, switched to the demo feed');pollT=setTimeout(()=>poll(g),50);return}
     setDown(e.code)}
   S.lastPollAt=Date.now();renderAll();if(S.sel&&S.big)drawBig();pollT=setTimeout(()=>poll(g),POLL_MS)}
